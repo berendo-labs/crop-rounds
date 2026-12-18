@@ -51,7 +51,7 @@ test('fresh inspection, subsequent good check and correction do not resolve a fa
   assert.equal(row.issues[0].since,root.at);
   const resolved = await action('resolve',events[2],{at:iso()});
   assert.deepEqual((await first([...events,resolved])).issues,[]);
-  assert.equal((await evaluate(backup(...events,resolved),now)).groups.find(g=>g.root===root.id).value.since,root.at);
+  assert.equal((await evaluate(backup(...events,resolved),now)).groups.find(g=>g.root===root.id).value.findings[0].since,root.at);
 });
 
 test('repeated deferral preserves age, reopens on deadline and never refreshes evidence', async () => {
@@ -114,4 +114,48 @@ test('migration preserves settings, history and original input. Unsupported file
   await assert.rejects(preview(upgraded,{...upgraded,version:99},now),/Unsupported/);
   await assert.rejects(preview(upgraded,base,now),/settings/);
   assert.deepEqual(upgraded,normalize(copy));
+});
+
+test('disputes, missing parents and impossible descendants cannot conceal an existing problem', async () => {
+  const fault = {...root,result:'fault'};
+  const c = await action('correct',fault,{result:'ok'});
+  const pending = await action('reconcile',c,{parents:[await sha(c),'a'.repeat(64)],choose:await sha(c)});
+  for (const events of [[fault,root],[fault,c,pending],[fault,{...c,at:iso(1)}]]) {
+    const row = await first(events);
+    assert.equal(row.status,'uncertain');
+    assert.equal(row.issues[0]?.since,root.at);
+    assert.equal(row.issues[0].state,'open');
+    assert.equal(row.rank,1);
+  }
+});
+
+test('same ID across sections never transfers a finding or its disposition', async () => {
+  const fault = {...root,result:'fault'};
+  const south = {...root,target:{...target,section:'South'}};
+  const parents = await Promise.all([fault,south].map(sha));
+  const merge = await action('reconcile',fault,{parents,choose:parents[1]});
+  const r = backup(fault,south,merge);
+  const {rows} = await evaluate(r,now);
+  assert.equal(rows.find(t=>t.section==='South').issues.length,0);
+  assert.equal(rows.find(t=>t.section==='South').status,'fresh');
+  assert.equal((await first(r.events)).issues[0].since,fault.at);
+  const wrong = await action('resolve',merge,{at:iso(),subject:targetKey(south.target)});
+  await assert.rejects(append(r,wrong,now));
+  const fixed = await append(r,{...wrong,subject:targetKey(target)},now);
+  assert.deepEqual((await first(fixed.events)).issues,[]);
+});
+
+test('a changed payload cannot hide in its own ID ancestry', async () => {
+  const c = await action('correct',root,{result:'fault'});
+  const repeated = await action('correct',c,{result:'ok',at:iso()});
+  assert.equal((await first([root,c,repeated])).status,'uncertain');
+});
+
+test('independent valid evidence recovers coverage without relying on a held timestamp', async () => {
+  const held = await preview(base,backup({...root,at:iso(1)}),now);
+  const r = await append(held.record,{...root,id:'again',at:iso(2)},now+120000);
+  assert.equal((await first(r.events.filter(e=>e.id==='again'),now+120000)).status,'fresh');
+  const after = await evaluate(r,now+120000);
+  assert.equal(after.rows.find(t=>targetKey(t)===targetKey(target)).status,'fresh');
+  assert.ok(after.groups.some(g=>g.state==='invalid time'));
 });

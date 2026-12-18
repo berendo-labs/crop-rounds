@@ -80,15 +80,22 @@ function history(group, base, record) {
   const value = group.value;
   if (value) {
     box.append(el('p',when(value.observed)+' · '+value.result+' · '+value.note));
-    if (value.since) box.append(el('p',value.state+' · first seen '+when(value.since)));
-    for (const kind of ['correct',...(['open','deferred'].includes(value.state) ? ['defer','resolve'] : [])]) {
-      actions.append(button(kind[0].toUpperCase()+kind.slice(1),
-        () => draft(base,record,value.target,kind,group),'outline'));
+    actions.append(button('Correct',()=>draft(base,record,value.target,'correct',group),'outline'));
+    for (const issue of group.findings) {
+      const line = el('div');
+      line.append(el('p',label(issue.target)+' · '+issue.state+' · first seen '+when(issue.since)));
+      if (issue.state !== 'resolved') {
+        for (const kind of ['defer','resolve']) {
+          line.append(button(kind[0].toUpperCase()+kind.slice(1),
+            () => draft(base,record,issue.target,kind,group),'outline'));
+        }
+      }
+      box.append(line);
     }
   } else if (group.state === 'conflict') {
     group.heads.forEach((n,i) => {
       const v = n.value;
-      box.append(el('p',(i+1)+'. '+label(v.target)+' · '+v.result+' · '+v.note+' · '+(v.state ?? 'no issue')));
+      box.append(el('p',(i+1)+'. '+label(v.target)+' · '+v.result+' · '+v.note+' · '+v.findings.map(f=>f.state).join(', ')));
       actions.append(button('Keep '+(i+1), () => draft(base,record,v.target,'reconcile',group,n.key),'outline'));
     });
   }
@@ -182,6 +189,7 @@ function draft(base, record, target, kind='check', group, choose) {
       if (kind==='check') event.target = target;
       else Object.assign(event,{root:group.root,parents:group.heads.map(h=>h.key).sort()});
       if (kind==='check'||kind==='correct') event.result=result.value;
+      if (kind==='defer'||kind==='resolve') event.subject=targetKey(target);
       if (kind==='defer') event.until=until.value;
       if (choose) event.choose=choose;
       await append(record,event,Date.now());

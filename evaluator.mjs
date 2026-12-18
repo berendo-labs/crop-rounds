@@ -5,79 +5,112 @@ export const compatible = (required, actual) =>
   targetKey(required) === targetKey(actual) && (required.criteria === actual.criteria ||
     (required.purpose === 'water' && required.criteria === 2 && actual.criteria === 1));
 
-function apply(event, parents) {
-  const e = event;
-  if (e.kind === 'check') return {target:e.target, observed:e.at, result:e.result, note:e.note,
-    since:e.result === 'fault' ? e.at : null, state:e.result === 'fault' ? 'open' : null};
-  const chosen = e.kind === 'reconcile' ? parents.find(p => p.key === e.choose) : parents[0];
-  const next = {...chosen.value};
-  if (e.kind === 'reconcile') {
-    // Selecting the preferred evidence cannot silently close another branch's finding.
-    const ages = parents.map(p => p.value.since).filter(Boolean).sort();
-    next.since = ages[0] ?? null;
-    if (parents.some(p => ['open', 'deferred'].includes(p.value.state))) {
-      next.state = 'open';
-      delete next.until;
+// A collision can span sections. Selecting one observation does not relocate
+// unresolved problems from the discarded branch to the chosen section.
+function mergeFindings(values) {
+  const findings = new Map();
+  for (const value of values) {
+    for (const issue of value.findings) {
+      const key = targetKey(issue.target);
+      const prior = findings.get(key);
+      const since = prior && prior.since < issue.since ? prior.since : issue.since;
+      const resolved = issue.state === 'resolved' && (!prior || prior.state === 'resolved');
+      findings.set(key,{target:issue.target,since,state:resolved ? 'resolved' : 'open'});
     }
   }
+  return [...findings.values()];
+}
+
+function apply(e, parents, now) {
+  if (e.kind === 'check') return {target:e.target, observed:e.at, result:e.result, note:e.note,
+    findings:e.result === 'fault' ? [{target:e.target,since:e.at,state:'open'}] : []};
+  const chosen = e.kind === 'reconcile' ? parents.find(p => p.key === e.choose) : parents[0];
+  const next = structuredClone(chosen.value);
+  if (e.kind === 'reconcile') next.findings = mergeFindings(parents.map(p => p.value));
+  const key = e.subject ?? targetKey(next.target);
+  const finding = next.findings.find(f => targetKey(f.target) === key);
   if (e.kind === 'correct') {
     next.result = e.result;
     next.note = e.note;
     if (e.result === 'fault') {
-      next.since ??= next.observed;
-      next.state = 'open';
-      delete next.until;
+      if (finding) {
+        finding.state = 'open';
+        delete finding.until;
+      } else next.findings.push({target:next.target,since:next.observed,state:'open'});
     }
   }
   if (e.kind === 'resolve' || e.kind === 'defer') {
-    if (!['open', 'deferred'].includes(next.state)) return null;
-    next.state = e.kind === 'resolve' ? 'resolved' : 'deferred';
-    if (e.kind === 'defer') next.until = e.until;
-    else delete next.until;
+    if (!finding || finding.state === 'resolved') return null;
+    finding.state = e.kind === 'resolve' ? 'resolved' : Date.parse(e.until) > now ? 'deferred' : 'open';
+    if (e.kind === 'defer') finding.until = e.until;
+    else delete finding.until;
   }
   return next;
 }
 
-// Evaluate the ancestry graph from scratch. Arrival order is never a tie breaker.
+// Fold complete paths first. A missing or invalid child cannot suppress the
+// last known findings. A disputed path grants no positive coverage.
 function lineage(root, nodes, collisions, held, now) {
   const graph = new Map(nodes.map(n => [n.key, n]));
   const referenced = new Set(nodes.flatMap(n => n.event.parents ?? []));
   const heads = nodes.filter(n => !referenced.has(n.key));
   const targets = nodes.filter(n => n.event.kind === 'check').map(n => n.event.target);
   const group = {root, nodes, heads, targets};
-  if (nodes.some(n => collisions.has(n.event.id))) return {...group, state:'id conflict'};
-  if ([...referenced].some(k => !graph.has(k))) return {...group, state:'pending parents'};
+  const consumed = new Set(), ancestry = new Map();
+  let state = nodes.some(n => collisions.has(n.event.id)) ? 'id conflict' : null;
+  if ([...referenced].some(k => !graph.has(k))) state ??= 'pending parents';
   const waiting = new Set(nodes);
   while (waiting.size) {
     const count = waiting.size;
     for (const node of waiting) {
       const e = node.event;
       const parents = (e.parents ?? []).map(k => graph.get(k));
-      if (parents.some(p => !p.value)) continue;
-      if (held.has(node.key) || !instant(e.at) || Date.parse(e.at) > now ||
-          parents.some(p => p.event.at > e.at)) return {...group, state:'invalid time'};
-      node.value = apply(e, parents);
-      if (!node.value) return {...group, state:'invalid action'};
+      if (parents.some(p => !p?.value)) continue;
       waiting.delete(node);
+      const prior = new Set(parents.flatMap(p => [...ancestry.get(p.key)]));
+      if (prior.has(e.id)) {
+        state ??= 'id conflict';
+        continue;
+      }
+      if (held.has(node.key) || !instant(e.at) || Date.parse(e.at) > now ||
+          parents.some(p => p.event.at > e.at)) {
+        state ??= 'invalid time';
+        continue;
+      }
+      node.value = apply(e, parents, now);
+      if (!node.value) {
+        state ??= 'invalid action';
+        continue;
+      }
+      ancestry.set(node.key,prior.add(e.id));
+      parents.forEach(p => consumed.add(p.key));
     }
-    if (count === waiting.size) return {...group, state:'invalid ancestry'};
+    if (count === waiting.size) {
+      state ??= 'invalid ancestry';
+      break;
+    }
   }
-  if (heads.length !== 1) return {...group, state:'conflict'};
-  return {...group, state:'ready', value:heads[0].value};
+  if (heads.length !== 1) state ??= 'conflict';
+  if (state) {
+    const frontier = nodes.filter(n => n.value && !consumed.has(n.key));
+    return {...group,state,findings:mergeFindings(frontier.map(n => n.value))};
+  }
+  const value = heads[0].value;
+  return {...group, state:'ready', value, findings:value.findings};
 }
 
 function evaluateTarget(t, groups, now, windowMs) {
   const related = groups.filter(g => g.targets.some(s => targetKey(s) === targetKey(t)));
   const blocked = related.filter(g => g.state !== 'ready');
   const ready = related.filter(g => g.value && targetKey(g.value.target) === targetKey(t));
-  const issues = ready.filter(g => ['open','deferred'].includes(g.value.state)).map(g => ({
-    root:g.root, since:g.value.since, until:g.value.until,
-    state:Date.parse(g.value.until) > now ? 'deferred' : 'open',
-  }));
+  const issues = related.flatMap(g => g.findings
+    .filter(f => f.state !== 'resolved' && targetKey(f.target) === targetKey(t))
+    .map(f => ({root:g.root, since:f.since, until:f.until, state:f.state})));
   const checks = ready.filter(g => compatible(t, g.value.target))
     .sort((a,b) => compare(b.value.observed, a.value.observed) || compare(a.root,b.root));
   const observed = checks[0]?.value.observed;
-  const status = blocked.length ? 'uncertain' : !observed ? 'due' :
+  const disputed = blocked.some(g => g.state !== 'invalid time' || !observed || g.nodes.length > 1);
+  const status = disputed ? 'uncertain' : !observed ? 'due' :
     now - Date.parse(observed) >= windowMs ? 'stale' : 'fresh';
   const reasons = [status];
   if (ready.length > checks.length) reasons.push('criteria-changed');

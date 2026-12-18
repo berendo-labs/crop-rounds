@@ -41,7 +41,9 @@ const extra = {
 };
 function validateEvent(e) {
   requireThat(typeof e?.kind === 'string' && Object.hasOwn(extra, e.kind), 'Unknown event kind');
-  fields(e, 'id at note kind ' + extra[e.kind]);
+  const scoped = ['resolve','defer'].includes(e.kind) && Object.hasOwn(e,'subject');
+  fields(e, 'id at note kind ' + extra[e.kind] + (scoped ? ' subject' : ''));
+  if (scoped) requireThat(typeof e.subject === 'string', 'Invalid issue target');
   requireThat(id(e.id) && typeof e.note === 'string' && typeof e.at === 'string', 'Invalid event');
   if (e.kind === 'check') target(e.target);
   else {
