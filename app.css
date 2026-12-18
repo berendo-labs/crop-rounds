@@ -71,3 +71,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-height:34vh;o
  dialog{padding:16px}
  button{padding:9px 12px}
 }
+.stamp button,.between button{flex-shrink:0}
+@media(max-width:360px){
+ .bar,main{padding:10px}
+ .between h2{font-size:17px}
+ .between button{padding:8px}
+ .banner{background-size:180px auto}
+}

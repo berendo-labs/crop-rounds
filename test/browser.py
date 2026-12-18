@@ -110,6 +110,68 @@ class Browser(unittest.TestCase):
         expect(self.page.locator('dialog')).not_to_be_visible()
         self.assertEqual(self.stored(), saved)
 
+    def test_expired_confirmation_and_prior_message(self):
+        self.rows.first.locator('summary').first.click()
+        self.click('Defer')
+        self.page.locator('input').fill('2026-04-10T08:01:00.000Z')
+        self.click('Confirm')
+        expect(self.page.locator('#title')).to_contain_text('Confirmed')
+        self.page.clock.fast_forward(120000)
+        self.click('Save to record')
+        self.assertEqual(len(self.stored()['events']), 3)
+        expect(self.page.locator('#error')).to_contain_text('later')
+        self.click('Close')
+        self.new_check()
+        self.click('Confirm')
+        self.click('Save to record')
+        expect(self.page.locator('#message')).to_contain_text('Saved')
+        self.new_check()
+        self.click('Close')
+        expect(self.page.locator('#message')).not_to_contain_text('Saved')
+
+    def test_preview_tracks_age(self):
+        self.click('Share excerpt')
+        self.page.get_by_role('checkbox').first.check()
+        self.page.clock.fast_forward(210 * 60000)
+        self.click('Preview excerpt')
+        expect(self.page.locator('dialog pre')).to_contain_text('stale', timeout=1000)
+
+    def test_preview_expires(self):
+        self.click('Share excerpt')
+        self.page.get_by_role('checkbox').first.check()
+        self.click('Preview excerpt')
+        expect(self.page.locator('dialog pre')).to_contain_text('fresh')
+        self.page.clock.fast_forward(210 * 60000)
+        expect(self.page.locator('dialog pre')).to_have_count(0, timeout=1000)
+
+    def test_disputed_export_and_reconcile(self):
+        saved = self.stored()
+        changed = next(e for e in saved['events'] if e['id'] == 'sample-0')
+        changed.update(at='2026-04-10T07:31:00.000Z', result='ok', note='OLD_CANARY')
+        self.click('Records')
+        self.page.locator('input[type=file]').set_input_files({
+            'name': 'records.json', 'mimeType': 'application/json', 'buffer': json.dumps(saved).encode()
+        })
+        self.click('Preview merge')
+        expect(self.page.locator('dialog')).to_contain_text('sample-0 · conflict')
+        self.click('Save merge')
+        expect(self.rows.first).to_contain_text('Review evidence')
+        self.click('Share excerpt')
+        self.page.get_by_role('checkbox').first.check()
+        self.click('Preview excerpt')
+        projected = self.page.locator('dialog pre')
+        expect(projected).to_contain_text('open')
+        expect(projected).not_to_contain_text('CANARY')
+        self.click('Close')
+        self.rows.first.locator('summary').first.click()
+        expect(self.rows.first.locator('.box > p').first).to_contain_text('07:', timeout=1000)
+        self.click('Keep 1')
+        self.click('Confirm')
+        expect(self.page.locator('dialog pre')).to_contain_text('07:')
+        self.click('Save to record')
+        expect(self.rows.first).not_to_contain_text('Review evidence')
+        expect(self.rows.first).to_contain_text('Open issue')
+
     def test_widths(self):
         for width in [320, 375, 600, 768, 1280]:
             self.page.set_viewport_size({'width': width, 'height': 850})

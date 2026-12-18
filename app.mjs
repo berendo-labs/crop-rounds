@@ -73,13 +73,19 @@ function icon(type) {
   return box;
 }
 
+function describe(value) {
+  const problems = value.findings.map(f => label(f.target)+' · '+f.state+' since '+f.since+
+    (f.until ? ' · revisit '+f.until : ''));
+  return [label(value.target),value.observed,value.result,value.note,...problems].filter(Boolean).join(' · ');
+}
+
 function history(group, base, record) {
   const box = el('div',undefined,'box');
   box.append(el('strong',group.root+' · '+group.state));
   const actions = el('div',undefined,'actions');
   const value = group.value;
   if (value) {
-    box.append(el('p',when(value.observed)+' · '+value.result+' · '+value.note));
+    box.append(el('p',label(value.target)+' · '+when(value.observed)+' · '+value.result+' · '+value.note));
     actions.append(button('Correct',()=>draft(base,record,value.target,'correct',group),'outline'));
     for (const issue of group.findings) {
       const line = el('div');
@@ -95,7 +101,7 @@ function history(group, base, record) {
   } else if (group.state === 'conflict') {
     group.heads.forEach((n,i) => {
       const v = n.value;
-      box.append(el('p',(i+1)+'. '+label(v.target)+' · '+v.result+' · '+v.note+' · '+v.findings.map(f=>f.state).join(', ')));
+      box.append(el('p',(i+1)+'. '+describe(v)));
       actions.append(button('Keep '+(i+1), () => draft(base,record,v.target,'reconcile',group,n.key),'outline'));
     });
   }
@@ -147,6 +153,9 @@ async function refresh() {
   untouched = parsed.untouched === true;
   $('#clock').textContent = 'Evaluated '+when(view.asOf)+' · '+record.settings.freshMinutes+' min window';
   if (!changed) return;
+  if (dialog.open && ['Excerpt preview','Farm records'].includes($('#title').textContent)) {
+    open('Record updated',el('p','Time or saved data changed. Close and preview again.'));
+  }
   $('#farm').textContent = record.farm;
   const due = view.rows.filter(r => r.status !== 'fresh' || r.reasons.includes('open')).length;
   $('#summary').textContent = due+' of '+view.rows.length+' need attention';
@@ -164,6 +173,8 @@ function input(text, control) {
   return wrap;
 }
 function draft(base, record, target, kind='check', group, choose) {
+  $('#message').textContent = '';
+  const selected = choose && group.heads.find(n=>n.key===choose).value;
   const note = el('textarea'), at = el('input'), until = el('input'), result = el('select');
   note.rows = 2;
   at.placeholder = until.placeholder = 'YYYY-MM-DDTHH:mm:ss.sssZ';
@@ -175,7 +186,7 @@ function draft(base, record, target, kind='check', group, choose) {
     fields.push(el('p',target.purpose==='water' ? 'Check emitter flow throughout this section only.' :
       target.criteria===2 ? 'Inspect leaves, including their undersides, in this section.' : 'Inspect leaf tops in this section.'),
       input('Observed at (UTC)',at), button('Use current time',()=>{at.value=iso();},'outline'));
-  } else fields.push(el('p','Original check '+group.root+' · '+when(group.nodes.find(n=>n.event.kind==='check').event.at)));
+  } else fields.push(el('p','Original check '+group.root+' · '+describe(selected || group.value)));
   if (kind === 'check' || kind === 'correct') fields.push(input('Observation',result));
   if (kind === 'correct') fields.push(el('small','A correction replaces the result and note. Resolve any open problem separately.'));
   if (kind === 'defer') fields.push(input('Revisit at (UTC)',until),
@@ -194,7 +205,7 @@ function draft(base, record, target, kind='check', group, choose) {
       if (choose) event.choose=choose;
       await append(record,event,Date.now());
       const summary = [label(target),kind,event.at,event.result,event.until,event.note].filter(Boolean);
-      if (choose) summary.push('Chosen evidence '+choose);
+      if (group) summary.push('Original check '+group.root,describe(selected || group.value));
       open('Confirmed · Not saved',el('pre',summary.join('\n')),el('small','Closing or reloading discards this confirmation.'),
         button('Save to record',async () => {
           const next = await append(record,event,Date.now());
@@ -221,15 +232,19 @@ $('#share').onclick = () => {
     return wrap;
   });
   open('Share excerpt',el('p','Select checks to explain. No notes, dates, locations or record IDs. Patterns may still be recognizable.'),
-    ...picks,button('Preview excerpt',() => {
+    ...picks,button('Preview excerpt',async () => {
+      ensureCurrent(base);
+      await refresh();
+      ensureCurrent(base);
       const selected = new Set(rows.filter((_,i)=>picks[i].querySelector('input').checked).map(targetKey));
-      const data = share(rows.filter(r=>selected.has(targetKey(r))));
+      const data = share(view.rows.filter(r=>selected.has(targetKey(r))));
       open('Excerpt preview',el('pre',pretty(data)),el('small','Use with chat-starter.txt. This excerpt cannot restore your record.'),
         button('Download excerpt',async () => {
           ensureCurrent(base);
           const latest = await evaluate(current,Date.now());
           const refreshed = share(latest.rows.filter(r=>selected.has(targetKey(r))));
           requireThat(canonical(refreshed)===canonical(data),'Priorities changed. Preview again.');
+          ensureCurrent(base);
           download(data,'excerpt');
         }));
     }));

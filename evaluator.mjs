@@ -152,6 +152,7 @@ export async function preview(current, backup, now) {
 }
 
 export async function append(record, event, now) {
+  if (event.kind === 'defer') requireThat(Date.parse(event.until) > now, 'Choose a later revisit time.');
   const delta = {...record, events:[event], held:[]};
   const {record:next, view, repeated} = await preview(record, delta, now);
   const group = view.groups.find(g => g.root === (event.root ?? event.id));
