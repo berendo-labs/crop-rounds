@@ -100,3 +100,17 @@ test('bounds cover all four-area decisions, issue patterns and missing-reference
   }
   assert.equal(cases, 20736);
 });
+
+test('a no-walk morning still draws skipped opportunities and scores a known miss', () => {
+  const block = createPilot({ perGroup:2,pick:fixed })(roster);
+  block.draw('usual', log('ABCD','AD'), times);
+  block.draw('checklist', log('ABCD','AD'), times);
+  const cost = {setup:10,input:5,walk:0};
+  assert.throws(() => block.draw('rounds',log('A','A'),cost),/walk|elapsed/);
+  const ids = block.draw('rounds',log('',''),cost);
+  assert.deepEqual(ids,['A','B']);
+  const app = block.scorecard({rounds:ids.map(truth)})[2];
+  assert.deepEqual(app.missed,{min:1,max:3});
+  assert.equal(app.skipped.unknown,2);
+  assert.equal(app.seconds.total,15);
+});

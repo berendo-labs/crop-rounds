@@ -60,7 +60,7 @@ export function createPilot({ perGroup = 1, pick = randomInt } = {}) {
         time[key] = value;
       }
       time.total = time.setup + time.input + time.walk;
-      requireValid(time.walk > 0 && Number.isFinite(time.total), 'Invalid elapsed time');
+      requireValid(Number.isFinite(time.total), 'Invalid elapsed time');
 
       requireValid(Array.isArray(log) && log.length === roster.length, 'Incomplete log');
       const byId = new Map(log.map(row => [row.id, row]));
@@ -71,6 +71,7 @@ export function createPilot({ perGroup = 1, pick = randomInt } = {}) {
         return { id, selected, found };
       });
 
+      requireValid(time.walk > 0 || rows.every(row => !row.selected), 'Missing walk time for visits');
       const drawn = [true, false].flatMap(selected =>
         sample(method, selected, rows.filter(row => row.selected === selected).map(row => row.id)));
       const ids = Object.freeze(shuffle(drawn));

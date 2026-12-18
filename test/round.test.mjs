@@ -159,3 +159,27 @@ test('independent valid evidence recovers coverage without relying on a held tim
   assert.equal(after.rows.find(t=>targetKey(t)===targetKey(target)).status,'fresh');
   assert.ok(after.groups.some(g=>g.state==='invalid time'));
 });
+
+test('an exact replay during a clock rollback cannot permanently hold accepted events', async () => {
+  const trusted = sample(now);
+  const result = await preview(trusted,structuredClone(trusted),now-3600000);
+  assert.equal(result.repeated,3);
+  assert.equal(result.added,0);
+  assert.deepEqual(result.record.held,[]);
+  assert.deepEqual(await evaluate(result.record,now),await evaluate(trusted,now));
+});
+
+test('restore an unseen v1 backup, retain customized targets and preserve correction hashes', async () => {
+  const fresh = {farm:'SAMPLE_B',bed:'K-14',section:'Gate',run:'winter2',purpose:'pests',criteria:1};
+  const check = {...root,target:fresh,id:'other1',result:'fault'};
+  const change = await action('correct',check,{root:check.id,result:'ok',note:'updated'});
+  const legacy = {format:base.format,version:1,farm:fresh.farm,
+    settings:{freshHours:13,targets:[fresh]},events:[change,check]};
+  const restored = normalize(JSON.parse(JSON.stringify(legacy)));
+  const replay = await preview(restored,legacy,now);
+  assert.equal(replay.repeated,2);
+  assert.equal(replay.record.settings.freshMinutes,780);
+  assert.equal(replay.view.rows[0].issues[0].since,check.at);
+  assert.equal(replay.view.groups[0].value.note,'updated');
+  assert.equal(replay.exceptions.length,0);
+});

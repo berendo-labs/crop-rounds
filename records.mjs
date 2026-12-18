@@ -99,7 +99,9 @@ export async function combine(current, incoming, now) {
   const held = new Set([...a.held, ...b.held]);
   // An impossible time on arrival must not quietly become credible next week.
   for (const e of b.events) {
-    if (!instant(e.at) || Date.parse(e.at) > now) held.add(await sha(e));
+    if (!known.has(canonical(e)) && (!instant(e.at) || Date.parse(e.at) > now)) {
+      held.add(await sha(e));
+    }
   }
   const record = normalize({...a, held: [...held], events: [...a.events, ...b.events]});
   return {record, repeated, added: b.events.length - repeated};
