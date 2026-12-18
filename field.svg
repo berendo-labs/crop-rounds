@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 200">
+ <defs>
+  <clipPath id="land"><path d="M0 200V175Q95 113 209 109Q363 51 460 84V200Z"/></clipPath>
+  <g id="tree"><path fill="#2f704d" d="M0 0Q-11-3-6-35Q0-68 6-35Q11-3 0 0"/><path stroke="#234532" stroke-width="2" d="M0-33V6"/></g>
+ </defs>
+ <circle cx="327" cy="77" r="42" fill="#ffc658"/>
+ <path stroke="#e79f37" stroke-width="2" fill="none" d="M252 59h45m-60 6h34m77-17h62m-41-7h18"/>
+ <path fill="#b7ce87" d="M90 146Q160 63 286 99Q396 50 460 69V200H90"/>
+ <path fill="#83ac69" d="M113 149Q198 55 354 127L460 97V200H113"/>
+ <use href="#tree" x="219" y="108"/><use href="#tree" x="237" y="100"/>
+ <use href="#tree" x="420" y="95"/><use href="#tree" x="434" y="87"/>
+ <path fill="#fcf0cf" d="M266 107V81L284 67L302 81V109"/>
+ <path fill="#a55631" d="M302 81H345V106H302"/>
+ <path fill="#d47b45" d="M260 83L283 63H330L350 83H301L283 69L266 83"/>
+ <path fill="#254b39" d="M279 105V90H290V105"/>
+ <g clip-path="url(#land)">
+  <path fill="#508658" d="M0 0H460V200H0Z"/>
+  <path fill="#d3df84" d="M-20 203Q130 91 460 102Q200 114 40 212M96 208Q211 121 460 109Q213 138 152 204M200 211Q235 136 460 117Q271 146 256 210M313 209Q297 157 460 128Q338 166 369 209M418 206Q375 180 460 144V200"/>
+  <path fill="#184c39" d="M-5 141Q123 114 305 210H0"/>
+  <path fill="none" stroke="#92ba68" stroke-width="9" d="M-10 151Q91 128 257 207M-12 173Q90 145 195 209M10 191Q54 169 131 208"/>
+ </g>
+</svg>

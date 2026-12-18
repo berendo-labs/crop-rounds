@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173e33">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Morning Round · Crop Rounds</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <header><div class="bar">
+    <strong class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="11" fill="#184c39"/>
+      <path fill="#d4ed93" d="M17 24Q3 23 6 10Q18 10 17 24M19 19Q17 7 30 6Q31 18 19 19"/>
+      <path stroke="#d4ed93" stroke-width="2.5" fill="none" d="M18 30Q17 18 24 13"/>
+    </svg>Crop Rounds</strong>
+    <button id="records" class="outline" disabled>Records</button>
+  </div></header>
+  <main>
+    <section class="banner">
+      <div class="eyebrow">Synthetic farm <span>•</span> <span id="farm"></span></div>
+      <h1>Morning Round</h1>
+      <div id="summary">Reading saved checks…</div>
+    </section>
+    <div class="between">
+      <h2>Inspection order</h2>
+      <button id="share" class="outline" disabled>Share excerpt</button>
+    </div>
+    <div class="stamp"><span id="clock"></span><button id="refresh" class="link">Refresh</button></div>
+    <p id="message" role="status"></p>
+    <div id="warnings"></div>
+    <ol id="list"></ol>
+    <footer>Official order from the local evaluator · Synthetic sample only<br>
+      Chat can explain an excerpt. Only you can confirm and save here.</footer>
+  </main>
+  <dialog aria-labelledby="title">
+    <div class="between"><h2 id="title"></h2><button id="close" class="outline" aria-label="Close">×</button></div>
+    <div id="panel"></div>
+    <p id="error" role="alert"></p>
+  </dialog>
+</body>
+</html>

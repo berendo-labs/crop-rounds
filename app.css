@@ -1,0 +1,80 @@
+:root{font:16px/1.45 system-ui,sans-serif;color:#173e33;background:#f8f8f1;--line:#dce2d8;--muted:#53685d;--green:#184c39}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,ol{margin:0}
+body{overflow-wrap:anywhere}
+header{background:#fffefa;border-bottom:1px solid var(--line)}
+.bar,main{max-width:860px;margin:auto;padding:14px 22px}
+.bar,.between,.brand,.stamp,.actions,.heading,.badges{display:flex;align-items:center;gap:10px}
+.bar,.between,.stamp{justify-content:space-between}
+.brand{font-size:21px;letter-spacing:-.9px}
+button,input,select,textarea{font:inherit;color:inherit;max-width:100%}
+button{min-height:44px;border:1px solid transparent;border-radius:12px;padding:9px 16px;font-weight:650;font-size:15px;cursor:pointer;background:var(--green);color:white}
+button:hover{filter:brightness(.92)}
+button:disabled{opacity:.5;cursor:default}
+.outline{border-color:#cbd6cb;background:white;color:var(--green)}
+.link{background:none;color:var(--green);padding:4px;text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:3px solid #cb8116;outline-offset:3px}
+.banner{padding:32px;margin:14px 0 26px;background:#f7edcd url(field.svg) right bottom / auto 100% no-repeat;border-radius:22px;overflow:hidden}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;font-weight:750}
+h1{font:normal clamp(34px,5vw,48px)/1.1 Georgia,serif;letter-spacing:-1.6px;margin:10px 0}
+h2{font-size:22px;letter-spacing:-.7px}
+h3{font-size:18px;letter-spacing:-.3px}
+.stamp,footer,small,.sub{font-size:14px;color:var(--muted)}
+.stamp{margin-bottom:6px}
+ol{list-style:none;padding:0;display:grid;gap:12px}
+li,.box{background:white;border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 2px 3px #184c3905}
+.heading{align-items:flex-start;gap:16px}
+.info{flex:1;min-width:0}
+.rank{font:normal 25px/44px Georgia,serif;color:var(--muted);width:24px;text-align:center}
+.icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:#e2f1f4;color:#22627c}
+.icon.pests{background:#eaf2d9;color:#42723c}
+.badges,.actions{flex-wrap:wrap;gap:6px}
+.badges,.details,.issues{margin-top:9px}
+.tag{display:inline-block;border-radius:8px;background:#f1f2eb;color:#536254;padding:4px 9px;font-size:13px;font-weight:650}
+.open,.uncertain,.notice{background:#fce9de;color:#943e1b}
+.stale,.deferred{background:#fff1c9;color:#80520b}
+.fresh{background:#e5f3e6;color:#306542}
+.issues{font-size:14px}
+details{margin-top:8px;font-size:14px}
+summary{cursor:pointer;font-weight:600;padding:10px 0}
+footer{text-align:center;padding:28px 0}
+dialog{width:min(540px,96vw);padding:22px;border:0;border-radius:22px;color:inherit;max-height:92dvh}
+dialog::backdrop{background:#0a251c88}
+#close{font-size:22px;line-height:1}
+#panel{display:grid;gap:14px;margin-top:12px}
+#panel>*{min-width:0}
+label{display:grid;gap:6px;font-weight:600}
+input,select,textarea{display:block;background:#fff;border:1px solid #9daf9f;width:100%;min-width:0;border-radius:9px;padding:10px;font-weight:400}
+textarea{resize:vertical}
+.pick{display:flex;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}
+input[type=checkbox]{width:22px;height:22px;flex-shrink:0;accent-color:var(--green)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;max-height:34vh;overflow:auto;background:#f3f6ef;padding:12px;border-radius:10px}
+.notice,#message:not(:empty),#error:not(:empty){border-radius:12px;margin:10px 0;padding:12px}
+#error:not(:empty){color:#903715;background:#fff1e2}
+#message:not(:empty){background:#e3efde}
+.box{margin:8px 0;padding:12px}
+.box>*+*{margin-top:8px}
+@media(max-width:760px){
+ .banner{padding:22px;background-size:53% auto}
+ .bar,main{padding:12px 16px}
+}
+@media(max-width:600px){
+ .banner{padding:20px 16px 76px;background-size:220px auto;margin:6px 0 16px}
+ h1{margin:6px 0}
+ .heading{display:grid;grid-template-columns:20px 36px 1fr;gap:10px}
+ .heading>button{grid-column:2/-1}
+ .rank{line-height:36px;font-size:21px;width:20px}
+ .icon{width:36px;height:36px}
+ li{padding:14px}
+ h2{font-size:19px}
+ .stamp{font-size:13px}
+ dialog{padding:16px}
+ button{padding:9px 12px}
+}
+.stamp button,.between button{flex-shrink:0}
+@media(max-width:360px){
+ .bar,main{padding:10px}
+ .between h2{font-size:17px}
+ .between button{padding:8px}
+ .banner{background-size:180px auto}
+}
