@@ -199,3 +199,23 @@ test('a peer with a slow clock cannot hide an existing fault behind a time hold'
   assert.equal(view.rows[0].status,'uncertain');
   assert.deepEqual(view.rows[0].issues,[]);
 });
+
+test('a late third correction reopens a reconciled fork in every one of 120 orders', async () => {
+  const left = await action('correct',root,{id:'L', result:'fault'});
+  const right = await action('correct',root,{id:'R', result:'ok'});
+  const third = await action('correct',root,{id:'T', result:'ok'});
+  const parents = await Promise.all([left,right].map(sha));
+  const merge = await action('reconcile',left,{parents,choose:parents[1],at:iso()});
+  const events = [root,left,right,merge,third];
+  const expected = await evaluate(backup(...events),now);
+  assert.equal(expected.groups[0].state,'conflict');
+  assert.equal(expected.rows[0].issues[0].since,root.at);
+  let count = 0;
+  for (const order of orders(events)) {
+    let record = base;
+    for (const e of order) record = (await preview(record,backup(e),now)).record;
+    assert.deepEqual((await preview(record,backup(...order),now)).view,expected);
+    count++;
+  }
+  assert.equal(count,120);
+});

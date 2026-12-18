@@ -214,6 +214,27 @@ class Browser(unittest.TestCase):
         self.assertEqual(len(self.stored()['events']), 4)
         self.assertTrue(any(e['kind'] == 'resolve' for e in self.stored()['events']))
 
+    def test_deferral_revisit_and_resolution(self):
+        north = self.rows.filter(has_text='North')
+        north.locator('summary').first.click()
+        self.click('Defer')
+        self.page.locator('input').fill('2026-04-10T08:01:00.000Z')
+        self.click('Confirm')
+        self.click('Save to record')
+        expect(north.locator('.deferred')).to_be_visible()
+        self.page.clock.fast_forward(120000)
+        self.page.reload()
+        expect(north.locator('.open')).to_be_visible()
+        expect(north.locator('.issues')).to_contain_text('07:28')
+        north.locator('summary').first.click()
+        expect(north.locator('.box')).to_contain_text('open · first seen')
+        self.click('Resolve')
+        self.click('Confirm')
+        self.click('Save to record')
+        expect(north.locator('.open')).to_have_count(0)
+        expect(north.locator('.fresh')).to_be_visible()
+        self.assertEqual(len(self.stored()['events']), 5)
+
     def test_widths(self):
         for width in [320, 375, 600, 768, 1280]:
             self.page.set_viewport_size({'width': width, 'height': 850})
