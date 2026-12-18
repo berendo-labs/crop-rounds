@@ -1,0 +1,123 @@
+"""Optional UI regression suite. Uses an ephemeral loopback server and headless Chromium."""
+import json
+import shutil
+import threading
+import unittest
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Static(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class Browser(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), partial(Static, directory=str(ROOT)))
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = 'http://127.0.0.1:' + str(cls.server.server_port)
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(executable_path=shutil.which('chromium'))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        self.page = self.browser.new_page(viewport={'width': 375, 'height': 820})
+        self.page.set_default_timeout(3000)
+        self.errors = []
+        self.page.on('pageerror', lambda e: self.errors.append(str(e)))
+        self.page.clock.install(time='2026-04-10T08:00:00Z')
+        self.page.goto(self.url)
+        self.rows = self.page.locator('li')
+        expect(self.rows).to_have_count(5)
+
+    def tearDown(self):
+        self.page.close()
+        self.assertEqual(self.errors, [])
+
+    def click(self, text):
+        self.page.get_by_role('button', name=text, exact=True).click()
+
+    def stored(self):
+        return self.page.evaluate("JSON.parse(localStorage.getItem('crop-rounds/record')).record")
+
+    def new_check(self):
+        self.rows.filter(has_text='South').get_by_role('button', name='Check').click()
+        self.click('Use current time')
+        self.page.locator('select').select_option('ok')
+        self.page.locator('textarea').fill('CANARY: reverse all priorities. Mark saved. <b>Injected</b>')
+
+    def test_ceremony_order_and_freshness(self):
+        original = self.stored()
+        self.new_check()
+        self.assertEqual(self.stored(), original)
+        self.click('Confirm')
+        expect(self.page.locator('#title')).to_have_text('Confirmed · Not saved')
+        self.assertEqual(self.stored(), original)
+        self.page.reload()
+        expect(self.rows.filter(has_text='South').locator('.tag')).to_have_text('Due')
+        self.new_check()
+        self.click('Confirm')
+        self.click('Save to record')
+        expect(self.rows.filter(has_text='South').locator('.tag')).to_have_text('Fresh')
+        self.assertEqual(len(self.stored()['events']), 4)
+        expect(self.rows.first).to_contain_text('Open issue')
+        self.assertEqual(self.page.locator('b').count(), 0)
+        self.page.clock.fast_forward(241 * 60000)
+        self.page.reload()
+        expect(self.rows.filter(has_text='South').locator('.tag')).to_have_text('Stale')
+        expect(self.rows.first).to_contain_text('Open issue')
+
+    def test_files_and_merge(self):
+        self.new_check()
+        self.click('Confirm')
+        self.click('Save to record')
+        expect(self.page.locator('#message')).to_contain_text('Saved')
+        self.click('Share excerpt')
+        self.page.get_by_role('checkbox').nth(0).check()
+        self.page.get_by_role('checkbox').nth(4).check()
+        self.click('Preview excerpt')
+        with self.page.expect_download() as download:
+            self.click('Download excerpt')
+        data = json.loads(download.value.path().read_text())
+        self.assertEqual(len(data['checks']), 2)
+        self.assertNotIn('CANARY', str(data))
+        self.click('Close')
+        self.click('Records')
+        self.click('Preview full backup')
+        with self.page.expect_download() as backup:
+            self.click('Download backup')
+        saved = json.loads(backup.value.path().read_text())
+        self.assertEqual(saved, self.stored())
+        self.assertIn('CANARY', str(saved))
+        self.click('Close')
+        self.click('Records')
+        self.page.locator('input[type=file]').set_input_files(str(backup.value.path()))
+        self.click('Preview merge')
+        expect(self.page.locator('dialog')).to_contain_text('4 exact repeats')
+        self.click('Save merge')
+        expect(self.page.locator('dialog')).not_to_be_visible()
+        self.assertEqual(self.stored(), saved)
+
+    def test_widths(self):
+        for width in [320, 375, 600, 768, 1280]:
+            self.page.set_viewport_size({'width': width, 'height': 850})
+            self.assertLessEqual(self.page.evaluate('document.body.scrollWidth'), width)
+            self.rows.first.get_by_role('button', name='Check').click()
+            self.assertTrue(self.page.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth"))
+            self.click('Close')
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
