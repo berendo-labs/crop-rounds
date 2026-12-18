@@ -157,7 +157,7 @@ test('independent valid evidence recovers coverage without relying on a held tim
   assert.equal((await first(r.events.filter(e=>e.id==='again'),now+120000)).status,'fresh');
   const after = await evaluate(r,now+120000);
   assert.equal(after.rows.find(t=>targetKey(t)===targetKey(target)).status,'fresh');
-  assert.ok(after.groups.some(g=>g.state==='invalid time'));
+  assert.ok(after.groups.some(g=>g.state==='time hold'));
 });
 
 test('an exact replay during a clock rollback cannot permanently hold accepted events', async () => {
@@ -182,4 +182,20 @@ test('restore an unseen v1 backup, retain customized targets and preserve correc
   assert.equal(replay.view.rows[0].issues[0].since,check.at);
   assert.equal(replay.view.groups[0].value.note,'updated');
   assert.equal(replay.exceptions.length,0);
+});
+
+test('a peer with a slow clock cannot hide an existing fault behind a time hold', async () => {
+  const fault = {...root,result:'fault'};
+  const source = backup(fault);
+  const slow = (await preview(base,source,now-3600000)).record;
+  const merged = await preview(source,slow,now);
+  const reversed = await preview(slow,source,now);
+  assert.deepEqual(merged.view,reversed.view);
+  const row = merged.view.rows[0];
+  assert.equal(row.status,'uncertain');
+  assert.equal(row.issues[0]?.since,fault.at);
+  const resolved = await append(merged.record,await action('resolve',fault),now);
+  const view = await evaluate(resolved,now);
+  assert.equal(view.rows[0].status,'uncertain');
+  assert.deepEqual(view.rows[0].issues,[]);
 });

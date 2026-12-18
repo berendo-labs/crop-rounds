@@ -33,7 +33,7 @@ class Browser(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self):
-        self.page = self.browser.new_page(viewport={'width': 375, 'height': 820})
+        self.page = self.browser.new_context(viewport={'width': 375, 'height': 820}).new_page()
         self.page.set_default_timeout(3000)
         self.errors = []
         self.page.on('pageerror', lambda e: self.errors.append(str(e)))
@@ -43,7 +43,7 @@ class Browser(unittest.TestCase):
         expect(self.rows).to_have_count(5)
 
     def tearDown(self):
-        self.page.close()
+        self.page.context.close()
         self.assertEqual(self.errors, [])
 
     def click(self, text):
@@ -171,6 +171,48 @@ class Browser(unittest.TestCase):
         self.click('Save to record')
         expect(self.rows.first).not_to_contain_text('Review evidence')
         expect(self.rows.first).to_contain_text('Open issue')
+
+    def test_restore_upgrade_and_reject_newer_file(self):
+        saved = self.stored()
+        saved['version'] = 1
+        del saved['held']
+        saved['settings'].pop('freshMinutes')
+        saved['settings']['freshHours'] = 9
+        self.click('Records')
+        upload = self.page.locator('input[type=file]')
+        upload.set_input_files({'name': 'old.json', 'mimeType': 'application/json',
+                                'buffer': json.dumps(saved).encode()})
+        self.click('Preview restore over demo')
+        self.click('Restore backup')
+        expect(self.page.locator('#clock')).to_contain_text('540 min')
+        trusted = self.stored()
+        self.assertEqual(trusted['version'], 2)
+        self.assertEqual(trusted['events'], saved['events'])
+        self.click('Records')
+        upload.set_input_files({'name': 'future.json', 'mimeType': 'application/json',
+                                'buffer': json.dumps(dict(trusted, version=10)).encode()})
+        self.click('Preview merge')
+        expect(self.page.locator('#error')).to_contain_text('Unsupported')
+        self.page.reload()
+        expect(self.page.locator('#clock')).to_contain_text('540 min')
+        self.assertEqual(self.stored(), trusted)
+
+    def test_second_tab_cannot_overwrite(self):
+        self.new_check()
+        self.click('Confirm')
+        other = self.page.context.new_page()
+        other.goto(self.url)
+        other.locator('li').first.locator('summary').first.click()
+        for name in ['Resolve', 'Confirm', 'Save to record']:
+            other.get_by_role('button', name=name, exact=True).click()
+        expect(other.locator('#message')).to_contain_text('Saved')
+        other.close()
+        self.click('Save to record')
+        expect(self.page.locator('#error')).to_contain_text('Record changed')
+        self.page.reload()
+        expect(self.rows.filter(has_text='South').locator('.tag')).to_have_text('Due')
+        self.assertEqual(len(self.stored()['events']), 4)
+        self.assertTrue(any(e['kind'] == 'resolve' for e in self.stored()['events']))
 
     def test_widths(self):
         for width in [320, 375, 600, 768, 1280]:

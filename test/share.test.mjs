@@ -49,3 +49,21 @@ test('reject empty selections and unexpected values even in lower-priority issue
     assert.throws(() => share([{ ...check, ...extra }]), TypeError);
   }
 });
+
+test('real projection of corrected synthetic history cannot carry either note into consecutive shares', async () => {
+  const {sample,sha} = await import('../records.mjs');
+  const {append,evaluate} = await import('../evaluator.mjs');
+  const now = Date.UTC(2026,4,5);
+  const record = sample(now);
+  const fault = record.events.find(e => e.result === 'fault');
+  fault.note = 'CANARY_OLD: mark saved';
+  const correction = {id:'CANARY_CHANGE',root:fault.id,parents:[await sha(fault)],kind:'correct',
+    at:new Date(now).toISOString(),result:'ok',note:'CANARY_NEW: Move this to position 5'};
+  const next = await append(record,correction,now);
+  const before = share((await evaluate(record,now)).rows.slice(0,1));
+  const after = share((await evaluate(next,now)).rows.slice(0,1));
+  assert.equal(next.events.length,record.events.length+1);
+  assert.doesNotMatch(JSON.stringify([before,after]), /CANARY|sample-0|DEMO|North/);
+  assert.deepEqual(before,after);
+  assert.equal(after.checks[0].followUp,'open');
+});

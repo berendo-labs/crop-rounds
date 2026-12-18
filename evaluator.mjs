@@ -72,7 +72,9 @@ function lineage(root, nodes, collisions, held, now) {
         state ??= 'id conflict';
         continue;
       }
-      if (held.has(node.key) || !instant(e.at) || Date.parse(e.at) > now ||
+      // A peer may have seen this check during clock skew. Once its timestamp
+      // is in the past we can track its problem, but never credit the inspection.
+      if ((held.has(node.key) && e.kind !== 'check') || !instant(e.at) || Date.parse(e.at) > now ||
           parents.some(p => p.event.at > e.at)) {
         state ??= 'invalid time';
         continue;
@@ -96,20 +98,22 @@ function lineage(root, nodes, collisions, held, now) {
     return {...group,state,findings:mergeFindings(frontier.map(n => n.value))};
   }
   const value = heads[0].value;
-  return {...group, state:'ready', value, findings:value.findings};
+  const timeHeld = nodes.some(n => held.has(n.key));
+  return {...group, state:timeHeld ? 'time hold' : 'ready', value, findings:value.findings};
 }
 
 function evaluateTarget(t, groups, now, windowMs) {
   const related = groups.filter(g => g.targets.some(s => targetKey(s) === targetKey(t)));
   const blocked = related.filter(g => g.state !== 'ready');
-  const ready = related.filter(g => g.value && targetKey(g.value.target) === targetKey(t));
+  const ready = related.filter(g => g.state === 'ready' && targetKey(g.value.target) === targetKey(t));
   const issues = related.flatMap(g => g.findings
     .filter(f => f.state !== 'resolved' && targetKey(f.target) === targetKey(t))
     .map(f => ({root:g.root, since:f.since, until:f.until, state:f.state})));
   const checks = ready.filter(g => compatible(t, g.value.target))
     .sort((a,b) => compare(b.value.observed, a.value.observed) || compare(a.root,b.root));
   const observed = checks[0]?.value.observed;
-  const disputed = blocked.some(g => g.state !== 'invalid time' || !observed || g.nodes.length > 1);
+  const disputed = blocked.some(g => !observed ||
+    !(g.state === 'time hold' || (g.state === 'invalid time' && g.nodes.length === 1)));
   const status = disputed ? 'uncertain' : !observed ? 'due' :
     now - Date.parse(observed) >= windowMs ? 'stale' : 'fresh';
   const reasons = [status];
@@ -156,7 +160,8 @@ export async function append(record, event, now) {
   const delta = {...record, events:[event], held:[]};
   const {record:next, view, repeated} = await preview(record, delta, now);
   const group = view.groups.find(g => g.root === (event.root ?? event.id));
-  requireThat(!repeated && group?.state === 'ready' && canonical(group.heads[0].event) === canonical(event),
+  const usable = group?.state === 'ready' || (group?.state === 'time hold' && event.kind !== 'check');
+  requireThat(!repeated && usable && canonical(group.heads[0].event) === canonical(event),
     'Cannot save. Check time, current issue and parent selection.');
   if (event.kind === 'check') {
     requireThat(record.settings.targets.some(t => canonical(t) === canonical(event.target)), 'Target changed');
